@@ -44,7 +44,24 @@ const GFIrrMetrics=(()=>{
   const summaries=zones.map(z=>{const b=rect(z),sides=zoneSides(z),pipes={};for(const e of net.edges)if(ppm){const length=zoneClipLength(e.a,e.b,z)/ppm;if(length>.001)pipes[e.diameter||'неуточнен']=(pipes[e.diameter||'неуточнен']||0)+length;}return {id:z.id,name:z.name||'Зона',width:ppm?round(sides[0]/ppm):null,height:ppm?round(sides[3]/ppm):null,lengthBottom:ppm?round(sides[2]/ppm):null,widthRight:ppm?round(sides[1]/ppm):null,approximate:!!z.zoneApproximate,area:ppm?round(area(z)/(ppm*ppm)):null,pipes:Object.fromEntries(Object.entries(pipes).map(([k,v])=>[k,round(v)])),fittings:net.fittings.filter(f=>(f.zoneId||zones.find(zone=>contains(f.node,zone))?.id)===z.id),heads:zoneHeads(data,z)};});
   for(const z of summaries)if(z.heads.some(h=>h.outside))warnings.push(z.name+': има разпръсквачи извън очертанието.');for(const z of summaries)if(z.approximate)warnings.push(z.name+': ориентировъчна форма и площ по четирите страни. Въведи измерен диагонал за точна изпъкнала четириъгълна зона.');for(const z of summaries)if(!z.heads.length)warnings.push(z.name+': няма нанесени разпръсквачи.');return {...net,pipeLengths:Object.fromEntries(Object.entries(pipeLengths).map(([k,v])=>[k,round(v)])),zones:summaries,warnings:[...new Set(warnings)]};
  }
- function snap(data,p,excludeId){const symbols=data.items.filter(i=>['valve','valveTee','head'].includes(i.type)&&i.id!==excludeId).map(i=>({p:i.points[0],d:dist(p,i.points[0])})).filter(i=>i.d<10).sort((a,b)=>a.d-b.d);if(symbols.length)return [...symbols[0].p];let best=[...p],d=10;for(const s of segments(data).filter(s=>s.itemId!==excludeId)){const q=project(p,s.a,s.b);for(const v of [s.a,s.b,q.p]){const value=dist(p,v);if(value<d){best=[...v];d=value}}}for(const i of data.items.filter(i=>['valve','valveTee','head'].includes(i.type)&&i.id!==excludeId)){const value=dist(p,i.points[0]);if(value<d){best=[...i.points[0]];d=value}}return best;}
- return {dist,round,rect,inside,polygon,area,zoneSides,contains,zoneClipLength,overlaps,localPoint,signedArea,cross,project,segments,network,clipLength,nozzleCandidates,zoneHeads,headLinks,analyze,snap};
+ // Prefer real endpoints over a nearby projection: joins must use identical coordinates.
+ function snap(data,p,excludeId,tolerance=10){
+  const segs=segments(data).filter(s=>s.itemId!==excludeId),symbols=data.items.filter(i=>['valve','valveTee','head'].includes(i.type)&&i.id!==excludeId).map(i=>i.points[0]);
+  for(const points of [symbols,segs.flatMap(s=>[s.a,s.b])]){const nearest=points.map(q=>({p:q,d:dist(p,q)})).filter(q=>q.d<=tolerance).sort((a,b)=>a.d-b.d)[0];if(nearest)return [...nearest.p];}
+  const nearest=segs.map(s=>project(p,s.a,s.b)).filter(q=>q.d<=tolerance).sort((a,b)=>a.d-b.d)[0];return [...(nearest?.p||p)];
+ }
+ // New strokes only. Keep each leg as a real straight pipe so quantities and elbows share the geometry.
+ function pipeRoute(data,start,p,{orthogonal=true,tolerance=10}={}){
+  const end=snap(data,p,undefined,tolerance),segs=segments(data),connected=segs.some(s=>project(end,s.a,s.b).d<1e-7)||data.items.some(i=>['valve','valveTee','head'].includes(i.type)&&dist(end,i.points[0])<1e-7);
+  const clean=points=>({points:points.filter((p,n)=>!n||dist(p,points[n-1])>1e-7).map(p=>p.map((n,k)=>Math.max(0,Math.min(k===0?1000:750,n)))),connected});
+  if(!orthogonal)return clean([[...start],end]);
+  const incoming=segs.find(s=>project(start,s.a,s.b).d<1e-7),len=incoming?dist(incoming.a,incoming.b):1,u=incoming?[(incoming.b[0]-incoming.a[0])/len,(incoming.b[1]-incoming.a[1])/len]:[1,0],v=[-u[1],u[0]],delta=[end[0]-start[0],end[1]-start[1]],along=delta[0]*u[0]+delta[1]*u[1],across=delta[0]*v[0]+delta[1]*v[1],axis=Math.abs(along)>=Math.abs(across)?u:v,amount=Math.abs(along)>=Math.abs(across)?along:across;
+  const inside=p=>p[0]>=-1e-7&&p[0]<=1000+1e-7&&p[1]>=-1e-7&&p[1]<=750+1e-7;
+  if(connected){const corners=[[start[0]+u[0]*along,start[1]+u[1]*along],[start[0]+v[0]*across,start[1]+v[1]*across]];if(Math.abs(along)<Math.abs(across))corners.reverse();const corner=corners.find(inside);if(corner)return clean([[...start],corner,end]);}
+  // Clip along the chosen axis, rather than clamping X/Y separately and losing the right angle.
+  const step=[axis[0]*amount,axis[1]*amount];let ratio=1;for(let n=0;n<2;n++){const limit=n===0?1000:750;if(step[n]>0)ratio=Math.min(ratio,(limit-start[n])/step[n]);else if(step[n]<0)ratio=Math.min(ratio,-start[n]/step[n]);}
+  const target=[start[0]+step[0]*ratio,start[1]+step[1]*ratio];return {...clean([[...start],target]),connected:false};
+ }
+ return {dist,round,rect,inside,polygon,area,zoneSides,contains,zoneClipLength,overlaps,localPoint,signedArea,cross,project,segments,network,clipLength,nozzleCandidates,zoneHeads,headLinks,analyze,snap,pipeRoute};
 })();
 
