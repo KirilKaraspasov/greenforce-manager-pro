@@ -15,6 +15,6 @@ const angles=[],mock=new Proxy({rotate:a=>angles.push(a)},{get:(o,k)=>k in o?o[k
 e.drawItem(mock,e.data.items[0]);e.drawItem(mock,e.data.items[1]);assert.equal(angles[0],0);assert.equal(angles[1],3*Math.PI/2);
 // Exercise the real angle-field handler, including wraparound and invalid entry.
 const controls=new Map(),handlers=new Map();const q=s=>{if(!controls.has(s))controls.set(s,{value:'',checked:false,parentElement:{},replaceChildren(){}});return controls.get(s)};
-e.root={querySelector:q};e.selected=0;e.message=t=>e.lastMessage=t;e.bindMetrics((el,type,fn)=>{if(el===q('[data-rotation]')&&type==='change')handlers.set('angle',fn)});
+e.root={querySelector:q};e.selected=0;e.message=t=>e.lastMessage=t;e.bindZoneBatch=()=>{};e.bindMetrics((el,type,fn)=>{if(el===q('[data-rotation]')&&type==='change')handlers.set('angle',fn)});
 handlers.get('angle')({target:{value:'-45'}});assert.equal(e.data.items[0].rotation,315);handlers.get('angle')({target:{value:''}});assert.equal(e.data.items[0].rotation,315);assert(e.lastMessage);
 console.log('PASS valve/tee rotation, angle input, undo/redo, persistence, shared export renderer, tee snap, material quantities and no duplicate automatic tee; existing valve adapters retained');
