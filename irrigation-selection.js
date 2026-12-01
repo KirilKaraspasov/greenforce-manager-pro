@@ -20,13 +20,14 @@ const GFIrrSupplier=(()=>{
  }
  function fittingPlan(metrics){const rows=new Map();for(const f of metrics.fittings){const key='auto-fitting-'+f.name;let row=rows.get(key);if(!row){row={...f,key,qty:0,candidates:fittings(f)};rows.set(key,row);}row.qty+=f.qty;}return [...rows.values()];}
  function rotorChoices(head,catalog,pressure){
-  if(!head.radius||head.outside||!head.aligned||!Number.isFinite(pressure))return [];
+  if(!head.radius||head.outside||!Number.isFinite(pressure))return [];
   const out=[];
   for(const p of catalog.filter(p=>p.productCategory==='ROTOR'&&p.unit==='бр.'&&p.rotorSeries&&p.radiusRangeM)){
    // PRB versions regulate at 3.1 bar; no inferred interpolation of 3.0/3.5 tables.
    const regulated=/PRB|PCSAMR/i.test(p.name);if(regulated&&pressure!==3.1)continue;
-   const rows=GFIrrSupplierData.rotorCurves.filter(r=>r.series===(p.rotorSeries==='I-20'?'PGP Ultra':p.rotorSeries)&&r.pressureBar===pressure&&head.sector>=r.minSector&&head.sector<=360&&Math.abs(head.radius-r.radiusM)<=.05);
-   for(const r of rows)out.push({model:p.id+':'+r.nozzle,label:p.rotorSeries+' · дюза '+r.nozzle,body:p.name,catalog:p.id,bodyCatalog:p.id,rotor:true,family:'ROTOR',radius:r.radiusM,flow:r.flowLMin,pressure,sector:head.sector,source:r.source});
+   const reduction=['PGP Ultra','I-20','PGP-ADJ','SRM','PGJ','5000'].includes(p.rotorSeries)?.25:0;
+   const rows=GFIrrSupplierData.rotorCurves.filter(r=>r.series===(p.rotorSeries==='I-20'?'PGP Ultra':p.rotorSeries)&&r.pressureBar===pressure&&head.sector>=r.minSector&&head.sector<=360&&(reduction?head.radius>=r.radiusM*(1-reduction)-.001&&head.radius<=r.radiusM+.001:Math.abs(head.radius-r.radiusM)<=.05));
+   for(const r of rows)out.push({model:p.id+':'+r.nozzle,label:p.rotorSeries+' · дюза '+r.nozzle,body:p.name,catalog:p.id,bodyCatalog:p.id,rotor:true,family:'ROTOR',radius:r.radiusM,targetRadius:head.radius,estimated:Math.abs(head.radius-r.radiusM)>.05,adjustmentSource:p.rotorSeries==='5000'?'https://www.rainbird.com/products/5000-series':'https://www.hunterirrigation.com/rotor-frequently-asked-questions',flow:r.flowLMin,pressure,sector:head.sector,source:r.source});
   }
   return out.sort((a,b)=>a.flow-b.flow||a.label.localeCompare(b.label));
  }
