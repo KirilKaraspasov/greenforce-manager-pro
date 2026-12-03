@@ -1,0 +1,35 @@
+'use strict';
+const fs=require('node:fs'),vm=require('node:vm'),path=require('node:path'),assert=require('node:assert/strict');
+const root=path.resolve(__dirname,'..'),images=new Map();let fail=false;
+const ctx=vm.createContext({URL,URLSearchParams,location:{href:'https://example.test/greenforce-manager-pro/'},localStorage:{getItem:()=>null,setItem(){if(fail)throw Error('Quota')}},window:{},document:{addEventListener(){}},structuredClone,crypto:require('node:crypto').webcrypto,console,setTimeout,clearTimeout,Blob});
+for(const m of fs.readFileSync(path.join(root,'index.html'),'utf8').matchAll(/<script src="\.\/([^"?]+)(?:\?[^\"]+)?" defer>/g)){if(m[1].startsWith('pdf-lib'))continue;const source=fs.readFileSync(path.join(root,m[1]),'utf8');vm.runInContext(m[1]==='app.js'?source.split('let installPrompt=null')[0]:source,ctx,{filename:m[1]});}
+const run=s=>vm.runInContext(s,ctx);ctx.images=images;
+run(`toast=()=>{};MediaStore.putMany=async rows=>rows.forEach(r=>images.set(r.id,r.data));MediaStore.get=async id=>images.get(id);MediaStore.remove=async ids=>ids.forEach(id=>images.delete(id));db=blank();db.clients=[{id:'c',name:'Клиент',address:'София'},{id:'other',name:'Друг клиент'}];const drawing=GFSketch.blank();drawing.pixelsPerMeter=20;drawing.items=[{id:'zone',type:'zone',name:'Двор',color:'#2188db',width:4,points:[[100,100],[500,350]]},{id:'pipe',type:'line',color:'#2188db',width:3,diameter:32,points:[[150,150],[400,150]]}];const image='data:image/jpeg;base64,YQ==';`);
+(async()=>{
+ const result=await run(`saveSiteSketch('','null',{title:'Скица без клиент',purpose:'irrigation',clientId:'',notes:'Първо посещение'},drawing,image)`);
+ assert.equal(result.table,'siteSketches');assert.equal(run('db.irrigation.length'),0);assert.equal(run('db.clients.length'),2);run('validate(db)');
+ const id=result.record.id;ctx.sourceId=id;
+ assert.equal(run('db.siteSketches[0].purpose'),'irrigation');assert.equal(run('mediaRecords(db).flatMap(mediaRefs).length'),1);
+ run(`const oldArchive=structuredClone(db);delete oldArchive.siteSketches;validate(oldArchive);`);assert.equal(run('oldArchive.siteSketches.length'),0);
+ const archive=await run(`(async()=>{const a=structuredClone(db);a.media=Object.fromEntries(images);checkArchiveMedia(a);await prepareRestoredMedia(a);validate(a);return a})()`);
+ assert.notEqual(archive.siteSketches[0].siteSketch.previewId,result.record.siteSketch.previewId);assert(images.has(archive.siteSketches[0].siteSketch.previewId));
+ const saved=run('JSON.stringify(db.siteSketches[0])'),count=images.size;ctx.expected=saved;fail=true;
+ await assert.rejects(()=>run(`saveSiteSketch(sourceId,expected,{title:'Нова версия',purpose:'initial',clientId:'c',notes:''},drawing,image)`),/не е записана/);fail=false;
+ assert.equal(run('JSON.stringify(db.siteSketches[0])'),saved);assert.equal(images.size,count);
+ await assert.rejects(()=>run(`saveSiteSketch(sourceId,'outdated',{title:'Загубена версия',purpose:'initial',clientId:'',notes:''},drawing,image)`),/променена/);
+ const linked=await run(`saveSiteSketch(sourceId,expected,{title:'Поливна от скица',purpose:'irrigation',clientId:'c',notes:'Материалите се уточняват'},drawing,image)`);
+ assert.equal(linked.table,'irrigation');assert.equal(run('db.siteSketches.length'),0);assert.equal(run('db.irrigation.length'),1);assert.equal(linked.record.clientId,'c');assert.equal(linked.record.irrigationSketch.items[1].diameter,32);assert.equal(linked.record.stage,'Оглед');run('validate(db)');
+ const ins=await run(`saveSiteSketch('','null',{title:'Оглед със скица',purpose:'inspection',clientId:'c',notes:'Вътрешна бележка'},drawing,image)`);
+ assert.equal(ins.table,'inspections');assert.equal(ins.record.clientName,'Клиент');assert.equal(ins.record.address,'София');assert.equal(run('db.clients.length'),2);run('validate(db)');
+ await assert.rejects(()=>run(`saveSiteSketch('','null',{title:'Без адрес',purpose:'inspection',clientId:'other',notes:''},drawing,image)`),/адрес/);
+ ctx.irrigationId=linked.record.id;ctx.inspectionId=ins.record.id;
+ assert.throws(()=>run(`siteSketchDestination({title:'Скица',purpose:'irrigation',clientId:'other',notes:'',targetId:irrigationId},drawing,'x')`),/същия клиент/);
+ assert.throws(()=>run(`siteSketchDestination({title:'Скица',purpose:'irrigation',clientId:'c',notes:'',targetId:irrigationId},drawing,'x')`),/вече има скица/);
+ assert.throws(()=>run(`siteSketchDestination({title:'Скица',purpose:'inspection',clientId:'c',notes:'',targetId:inspectionId},drawing,'x')`),/вече има скица/);
+ run(`db.irrigation.push({id:'empty',clientId:'c',name:'Съществуващ проект',zones:2,controller:'Hunter',notes:'Пази ме',buildItems:[]});const targetRevision=JSON.stringify(db.irrigation[1]);`);
+ const added=await run(`saveSiteSketch('','null',{title:'Скица към готов проект',purpose:'irrigation',clientId:'c',notes:'',targetId:'empty',targetRevision},drawing,image)`);
+ assert.equal(added.record.controller,'Hunter');assert.equal(added.record.notes,'Пази ме');assert.equal(run('db.irrigation.length'),2);run('validate(db)');
+ run(`db.irrigation.push({id:'stale',clientId:'c',name:'Променен',zones:1,controller:''});const staleRevision=JSON.stringify(db.irrigation[2]);db.irrigation[2].controller='Друга промяна';`);
+ await assert.rejects(()=>run(`saveSiteSketch('','null',{title:'Скица',purpose:'irrigation',clientId:'c',notes:'',targetId:'stale',targetRevision:staleRevision},drawing,image)`),/променен/);
+ console.log('PASS unified sketches: draw before selecting client, preliminary irrigation, old archives, media restore, quota rollback, stale edits, move to existing client without duplication, full geometry, inspections, address checks, no overwrite of existing sketches and preservation of existing project fields.');
+})().catch(err=>{console.error(err);process.exitCode=1;});
