@@ -33,7 +33,7 @@ self.addEventListener('activate',e=>e.waitUntil((async()=>{
  if(migrate){const windows=await self.clients.matchAll({type:'window'});windows.filter(c=>c.url.startsWith(self.registration.scope)).forEach(c=>{c.navigate(c.url).catch(()=>null)});}
  // Legacy caches and local data are left intact; other projects may use them.
 })()));
-self.addEventListener('message',e=>{if(e.data==='SKIP_WAITING')self.skipWaiting();if(e.data?.type==='GF_GET_VERSION')e.source?.postMessage({type:'GF_VERSION',version:'1.44.0'});});
+self.addEventListener('message',e=>{if(e.data==='SKIP_WAITING')self.skipWaiting();if(e.data?.type==='GF_GET_VERSION')e.source?.postMessage({type:'GF_VERSION',version:'1.45.0'});});
 self.addEventListener('fetch',e=>{if(e.request.method!=='GET'||new URL(e.request.url).origin!==self.location.origin)return;e.respondWith((async()=>{const cache=await caches.open(CACHE);const hit=await cache.match(e.request,{ignoreSearch:true});if(hit)return hit;try{return await fetch(e.request)}catch(err){if(e.request.mode==='navigate')return cache.match('./index.html');return Response.error()}})())});
 
 
