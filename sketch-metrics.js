@@ -45,7 +45,8 @@ const GFIrrMetrics=(()=>{
   for(const z of summaries)if(z.heads.some(h=>h.outside))warnings.push(z.name+': има разпръсквачи извън очертанието.');for(const z of summaries)if(z.approximate)warnings.push(z.name+': ориентировъчна форма и площ по четирите страни. Въведи измерен диагонал за точна изпъкнала четириъгълна зона.');for(const z of summaries)if(!z.heads.length)warnings.push(z.name+': няма нанесени разпръсквачи.');return {...net,pipeLengths:Object.fromEntries(Object.entries(pipeLengths).map(([k,v])=>[k,round(v)])),zones:summaries,warnings:[...new Set(warnings)]};
  }
  // Prefer real endpoints over a nearby projection: joins must use identical coordinates.
- function snap(data,p,excludeId,tolerance=10){
+ function manifoldPorts(item){const [x,y]=item.points[0],a=(item.rotation||0)*Math.PI/180,rot=(dx,dy)=>[x+dx*Math.cos(a)-dy*Math.sin(a),y+dx*Math.sin(a)+dy*Math.cos(a)];return [{point:rot(-44,0),kind:'inlet',index:0},...[-11,0,11].map((v,n)=>({point:rot(45,v),kind:'outlet',index:n+1}))];}
+  function snap(data,p,excludeId,tolerance=10){
   const segs=segments(data).filter(s=>s.itemId!==excludeId),symbols=data.items.filter(i=>['valve','valveTee','head'].includes(i.type)&&i.id!==excludeId).map(i=>i.points[0]).concat(data.items.filter(i=>i.type==='valveManifold'&&i.id!==excludeId).flatMap(manifoldPorts).map(p=>p.point));
   for(const points of [symbols,segs.flatMap(s=>[s.a,s.b])]){const nearest=points.map(q=>({p:q,d:dist(p,q)})).filter(q=>q.d<=tolerance).sort((a,b)=>a.d-b.d)[0];if(nearest)return [...nearest.p];}
   const nearest=segs.map(s=>project(p,s.a,s.b)).filter(q=>q.d<=tolerance).sort((a,b)=>a.d-b.d)[0];return [...(nearest?.p||p)];
