@@ -68,7 +68,7 @@ const GFIrrMetrics=(()=>{
  }
  // New strokes only. Keep each leg as a real straight pipe so quantities and elbows share the geometry.
  function pipeRoute(data,start,p,{orthogonal=true,tolerance=10}={}){
-  const end=snap(data,p,undefined,tolerance),segs=segments(data),connected=segs.some(s=>project(end,s.a,s.b).d<1e-7)||data.items.some(i=>['valve','valveTee','head'].includes(i.type)&&dist(end,i.points[0])<1e-7);
+  const end=snap(data,p,undefined,tolerance),segs=segments(data),connected=segs.some(s=>project(end,s.a,s.b).d<1e-7)||data.items.some(i=>['valve','valveTee','head'].includes(i.type)&&dist(end,i.points[0])<1e-7)||data.items.filter(i=>i.type==='valveManifold').some(i=>manifoldPorts(i).some(port=>dist(end,port.point)<1e-7));
   const clean=points=>({points:points.filter((p,n)=>!n||dist(p,points[n-1])>1e-7).map(p=>p.map((n,k)=>Math.max(0,Math.min(k===0?1000:750,n)))),connected});
   if(!orthogonal)return clean([[...start],end]);
   const incoming=segs.find(s=>project(start,s.a,s.b).d<1e-7),len=incoming?dist(incoming.a,incoming.b):1,u=incoming?[(incoming.b[0]-incoming.a[0])/len,(incoming.b[1]-incoming.a[1])/len]:[1,0],v=[-u[1],u[0]],delta=[end[0]-start[0],end[1]-start[1]],along=delta[0]*u[0]+delta[1]*u[1],across=delta[0]*v[0]+delta[1]*v[1],axis=Math.abs(along)>=Math.abs(across)?u:v,amount=Math.abs(along)>=Math.abs(across)?along:across;
