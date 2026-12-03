@@ -7,7 +7,7 @@ for(const f of ['recommendations.js','media.js','document-templates.js','quotes.
 vm.runInContext(fs.readFileSync(path.join(root,'app.js'),'utf8').split('let installPrompt=null')[0],ctx);
 const run=s=>vm.runInContext(s,ctx);
 for(const id of ['irr-part','irr-build-feedback','irr-catalog-feedback','irr-catalog-pick','irr-catalog-confirm','irr-catalog-qty','irr-catalog-price','irr-catalog-unit','irr-catalog-variant','irr-catalog-cost','irr-catalog-sale'])nodes['#'+id]={value:'',checked:false};
-ctx.renderRows=data=>{rows=data.map((r,i)=>({dataset:{buildRow:String(i)},scrollIntoView(){scrolls++},querySelectorAll(){return Object.entries(r).filter(([k])=>['name','group','unit','qty','cost','price','includeInPrice'].includes(k)).map(([k,v])=>({dataset:{buildField:k},type:k==='includeInPrice'?'checkbox':'text',checked:v,value:String(v)}))}}))};
+ctx.renderRows=data=>{rows=data.map((r,i)=>({dataset:{buildRow:String(i)},scrollIntoView(){scrolls++},querySelectorAll(){return Object.entries(r).filter(([k])=>['name','group','unit','qty','cost','price','includeInPrice'].includes(k)).map(([k,v])=>({dataset:{buildField:k},type:k==='includeInPrice'?'checkbox':'text',checked:v,value:v===null?'':String(v)}))}}))};
 run("toast=()=>{};paintBuildRows=()=>renderRows(irrigationBuildDraft);setupIrrigationPlanner();");
 const click=async action=>{for(const fn of listeners.click||[])await fn({target:{closest:()=>({dataset:{action}})}})};
 (async()=>{
