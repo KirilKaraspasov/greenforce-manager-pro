@@ -25,11 +25,19 @@ jobs:
         uses: actions/checkout@v4
       - name: Configure Pages
         uses: actions/configure-pages@v5
-      - name: Validate JavaScript syntax
+      - name: Validate irrigation-sketch.js
+        run: node --check irrigation-sketch.js
+      - name: Validate sketch-metric-ui.js
+        run: node --check sketch-metric-ui.js
+      - name: Validate sketch-metrics.js
+        run: node --check sketch-metrics.js
+      - name: Validate irrigation-planner.js
+        run: node --check irrigation-planner.js
+      - name: Validate remaining JavaScript
         run: |
           set -e
           for file in *.js; do
-            echo "Checking $file"
+            case "$file" in irrigation-sketch.js|sketch-metric-ui.js|sketch-metrics.js|irrigation-planner.js) continue ;; esac
             node --check "$file"
           done
       - name: Upload site
