@@ -125,7 +125,7 @@ GFSketch.rotationHandle=function(item){
 };
 GFSketch.rotateGroup=function(original,children,degrees){
  const center=GFSketch.groupCenter(original),rad=degrees*Math.PI/180,c=Math.cos(rad),s=Math.sin(rad),rotate=p=>[center[0]+(p[0]-center[0])*c-(p[1]-center[1])*s,center[1]+(p[0]-center[0])*s+(p[1]-center[1])*c];
- return [original,...children].map(item=>{const r=structuredClone(item),pts=(['zone','house','box'].includes(r.type)&&r.points.length===2)?GFIrrMetrics.polygon(r):r.points;r.points=pts.map(rotate);if(['zone','box','house','valve','valveTee','valveManifold'].includes(r.type))r.rotation=(((r.rotation||0)+degrees)%360+360)%360;return r;});
+ return [original,...children].map(item=>{const r=structuredClone(item),pts=(['zone','house','box'].includes(r.type)&&r.points.length===2)?GFIrrMetrics.polygon(r):r.points;r.points=pts.map(rotate);if(['zone','box','house','valve','valveTee','valveManifold','head'].includes(r.type))r.rotation=(((r.rotation||0)+degrees)%360+360)%360;return r;});
 };
 GFSketch.prototype.applyZoneRotation=function(original,children,degrees){
  const rotated=GFSketch.rotateGroup(original,children,degrees),ids=new Set(rotated.map(r=>r.id)),next={...this.data,items:this.data.items.map(r=>ids.has(r.id)?rotated.find(x=>x.id===r.id):r)};
