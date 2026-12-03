@@ -33,12 +33,11 @@ const GFIrrMetrics=(()=>{
   // Components are hydraulic pipe networks, not individual drawn pipe objects.
   const seenNodes=new Set(),components=[];
   for(const root of nodes){if(seenNodes.has(root.id)||!root.arms.length)continue;const stack=[root],componentNodes=[],componentEdges=new Set();seenNodes.add(root.id);while(stack.length){const node=stack.pop();componentNodes.push(node);for(const edge of edges){if(edge.n1!==node.id&&edge.n2!==node.id)continue;componentEdges.add(edge);const next=nodes[edge.n1===node.id?edge.n2:edge.n1];if(next&&!seenNodes.has(next.id)){seenNodes.add(next.id);stack.push(next);}}}
-   const degrees=componentNodes.map(n=>n.arms.length),closed=componentEdges.size>=componentNodes.length&&degrees.every(d=>d>=2),zoneIds=[...new Set(componentEdges.values().map(e=>e.zoneId).filter(Boolean))];
+   const degrees=componentNodes.map(n=>n.arms.length),closed=componentEdges.size>=componentNodes.length&&degrees.every(d=>d>=2),zoneIds=[...new Set([...componentEdges].map(e=>e.zoneId).filter(Boolean))];
    components.push({id:'network-'+components.length,nodeIds:componentNodes.map(n=>n.id),edgeIds:[...componentEdges].map(e=>e.itemId),pipeSegments:componentEdges.size,zoneIds,closed,openEnds:componentNodes.filter(n=>n.arms.length===1).length,branchNodes:componentNodes.filter(n=>n.arms.length>=3).length});
-   if(!closed)for(const node of componentNodes.filter(n=>n.arms.length===1)){const arm=node.arms[0];add(node,'end-cap','Крайна тапа Ø'+arm.diameter,[arm.diameter]);}
+   if(!closed)for(const node of componentNodes.filter(n=>n.arms.length===1&&!ports.some(p=>dist(p.point,n.p)<=tolerance)&&!valves.some(v=>dist(v.points[0],n.p)<=tolerance)&&!tees.some(t=>dist(t.points[0],n.p)<=tolerance))){const arm=node.arms[0];add(node,'end-cap','Крайна тапа Ø'+arm.diameter,[arm.diameter]);}
   }
   const manifoldsCount=manifolds.length,manifoldInlets=nodes.filter(n=>ports.some(p=>p.kind==='inlet'&&dist(p.point,n.p)<=tolerance)&&n.arms.length>0).length;
-  if(manifoldInlets>1)warnings.push('Открити са повече от един вход към колектор. Провери общото захранване — системата трябва да има един вход след филтъра и разпределение към клапаните.');
   for(const v of valves)if(!nodes.some(n=>dist(n.p,v.points[0])<=tolerance))warnings.push('Има клапан без свързано трасе.');
   return {edges,nodes,fittings,components,sourceCount:1,filterCount:manifoldsCount?1:0,warnings:[...new Set(warnings)]};
  }
