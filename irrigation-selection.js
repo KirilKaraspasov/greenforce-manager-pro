@@ -15,7 +15,7 @@ const GFIrrSupplier=(()=>{
    }
    if(p.threadInch)return false;
    if(fitting.type==='reducer')return p.portsMM.length===2&&[...p.portsMM].sort().join(':')===[...ds].sort().join(':');
-   return new Set(ds).size===1&&p.portsMM.every(d=>d===ds[0])&&p.portsMM.length===(fitting.type==='tee'?3:2);
+   return new Set(ds).size===1&&p.portsMM.every(d=>d===ds[0])&&p.portsMM.length===(fitting.type==='tee'?3:fitting.type==='cap'?1:2);
   })());
  }
  function fittingPlan(metrics){const rows=new Map();for(const f of metrics.fittings){const key='auto-fitting-'+f.name;let row=rows.get(key);if(!row){row={...f,key,qty:0,candidates:fittings(f)};rows.set(key,row);}row.qty+=f.qty;}return [...rows.values()];}
@@ -33,7 +33,7 @@ const GFIrrSupplier=(()=>{
  }
  function applyFittings(rows,plan,selected,record){
   const choices=new Map();for(const entry of selected||[]){const fit=plan.find(f=>f.key===entry.key),p=fit?.candidates.find(p=>p.id===entry.catalogId);if(!p)throw Error('Фитингът не съвпада с вида, диаметъра или резбата на връзката.');choices.set(entry.key,p);}
-  return rows.map(row=>{let p=choices.get(row.sketchItemId);const old=(record.buildItems||[]).find(r=>r.sketchItemId===row.sketchItemId||r.sketchSourceIds?.includes(row.sketchItemId));const fit=plan.find(f=>f.key===row.sketchItemId);if(!p&&old?.supplierId)p=fit?.candidates.find(p=>p.id===old.supplierId);if(!p)return row;const same=old?.supplierId===p.id;return {...row,name:p.name,sketchSourceIds:row.sketchSourceIds||[row.sketchItemId],supplierId:p.id,supplierName:p.supplier,sourceURL:p.url,sourceChecked:p.checked,referencePrice:p.price,cost:same?row.cost:0,price:same?row.price:0,includeInPrice:same?row.includeInPrice:false,orderMaterial:true};});
+  return rows.map(row=>{let p=choices.get(row.sketchItemId);const old=(record.buildItems||[]).find(r=>r.sketchItemId===row.sketchItemId||r.sketchSourceIds?.includes(row.sketchItemId));const fit=plan.find(f=>f.key===row.sketchItemId);if(!p&&old?.supplierId)p=fit?.candidates.find(p=>p.id===old.supplierId);if(!p)return row;const same=old?.supplierId===p.id;return {...row,name:p.name,sketchSourceIds:row.sketchSourceIds||[row.sketchItemId],supplierId:p.id,supplierName:p.supplier,sourceURL:p.url,sourceChecked:p.checked,referencePrice:p.price,cost:same?row.cost:null,price:same?row.price:null,includeInPrice:row.includeInPrice!==false,orderMaterial:true};});
  }
  function fittingHTML(plan){return `<h3>Фитинги по трасетата</h3><p>Количествата са от нанесените връзки. Изборът заменя общата позиция, без да добавя втори фитинг. Цените се потвърждават в проекта.</p><label class="field">Система фитинги<select data-fitting-system><option value="">HDPE и PUSH</option><option value="HDPE">HDPE</option><option value="PUSH">PUSH</option></select></label>${plan.map((f,i)=>`<section class="sketch-material-row"><strong>${esc(f.name)} · ${f.qty} бр.</strong><label class="field">Подходящ артикул<select data-plan-fitting="${i}">${fittingOptions(f,'')}</select></label><small>Без точен размер / резба или при редукционен тройник с неясна подредба — уточни ръчно.</small></section>`).join('')||'<p>Няма разпознати тръбни връзки. Свържи трасетата и задай диаметрите в чертежа.</p>'}`;}
  function fittingOptions(f,family){return '<option value="">Запази общата позиция / текущия артикул</option>'+f.candidates.filter(p=>!family||p.productCategory===family).map(p=>`<option value="${esc(p.id)}">${esc(p.name)} · ${money(p.price)}/бр. ориентир</option>`).join('');}
