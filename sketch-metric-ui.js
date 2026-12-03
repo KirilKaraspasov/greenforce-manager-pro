@@ -148,3 +148,12 @@ GFSketch.prototype.dragZoneRotation=function(a,p){
  const center=GFSketch.groupCenter(a.original),delta=(Math.atan2(p[1]-center[1],p[0]-center[0])-a.startAngle)*180/Math.PI;
  try{this.applyZoneRotation(a.original,a.children,delta);}catch(err){this.message('Завъртането достига края на скицата. Премести шахтата към средата на работното поле.');}
 };
+GFSketch.prototype.resizeBoxGroup=function(original,children,corner,p){
+ const old=original.points.length===4?original.points:GFIrrMetrics.polygon(original),opp=(corner+2)%4,origin=old[opp],u0=old[(opp+1)%4].map((v,n)=>v-origin[n]),v0=old[(opp+3)%4].map((v,n)=>v-origin[n]),det=u0[0]*v0[1]-u0[1]*v0[0];
+ if(Math.abs(det)<1e-6)throw Error('Шахтата има невалидна геометрия.');
+ const dx=p[0]-origin[0],dy=p[1]-origin[1],a=(dx*v0[1]-dy*v0[0])/det,b=(u0[0]*dy-u0[1]*dx)/det,aa=Math.max(.12,a),bb=Math.max(.12,b),u=u0.map(v=>v*aa),v=v0.map(v=>v*bb);
+ const map=q=>{const x=q[0]-origin[0],y=q[1]-origin[1],cx=(x*v0[1]-y*v0[0])/det,cy=(u0[0]*y-u0[1]*x)/det;return [origin[0]+u[0]*cx+v[0]*cy,origin[1]+u[1]*cx+v[1]*cy];};
+ const updated={...original,points:old.map(map)},mapped=children.map(c=>({...structuredClone(c),points:c.points.map(map)})),ids=new Set([original.id,...children.map(c=>c.id)]),replacements=new Map([[original.id,updated],...mapped.map(c=>[c.id,c])]);
+ const candidate={...this.data,items:this.data.items.map(x=>ids.has(x.id)?replacements.get(x.id):x)};GFSketch.validate(candidate);
+ for(let n=0;n<this.data.items.length;n++)if(ids.has(this.data.items[n].id))this.data.items[n]=replacements.get(this.data.items[n].id);
+};
