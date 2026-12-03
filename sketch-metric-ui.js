@@ -105,3 +105,37 @@ GFSketch.prototype.rotateZone=function(degrees){const z=this.data.items[this.sel
 GFSketch.prototype.beginZoneRotation=function(p,e){const z=this.data.items[this.selected];if(z?.type!=='zone'||GFIrrMetrics.dist(p,GFSketch.rotationHandle(z))>24)return false;const center=GFSketch.zoneCenter(z);this.checkpoint();this.active={id:e.pointerId,pointerType:e.pointerType,selection:true,rotate:true,startAngle:Math.atan2(p[1]-center[1],p[0]-center[0]),original:structuredClone(z),children:this.data.items.filter(i=>i.zoneId===z.id).map(i=>structuredClone(i))};return true;};
 GFSketch.prototype.dragZoneRotation=function(a,p){const center=GFSketch.zoneCenter(a.original),delta=(Math.atan2(p[1]-center[1],p[0]-center[0])-a.startAngle)*180/Math.PI;try{this.applyZoneRotation(a.original,a.children,delta);}catch(err){this.message('Завъртането достига края на скицата. Премести зоната към средата или увеличи работното поле.');}};
 GFSketch.prototype.resizeZoneSides=function(z,spec){const shape=GFSketch.quadForDimensions(spec),ppm=this.data.pixelsPerMeter||20,center=GFSketch.zoneCenter(z),angle=(z.rotation||0)*Math.PI/180,c=Math.cos(angle),s=Math.sin(angle),localCenter=shape.points.reduce((v,p)=>[v[0]+p[0]/4,v[1]+p[1]/4],[0,0]),points=shape.points.map(p=>{const x=(p[0]-localCenter[0])*ppm,y=(p[1]-localCenter[1])*ppm;return [center[0]+x*c-y*s,center[1]+x*s+y*c]}),updated={...z,points,zoneShape:shape.rectangle?(Math.abs(Number(spec.length)-Number(spec.width))<1e-8?'square':'rectangle'):'quadrilateral',zoneApproximate:shape.approximate,zoneMeasuredDiagonal:shape.measured};GFSketch.validate({...this.data,pixelsPerMeter:ppm,items:this.data.items.map(i=>i===z?updated:i)});this.checkpoint();this.data.pixelsPerMeter=ppm;Object.assign(z,updated);this.properties();this.paint();};
+
+/* Group transforms for valve equipment placed inside a valve box. */
+GFSketch.prototype.groupChildren=function(item){
+ if(item.type==='zone')return this.data.items.filter(x=>x.zoneId===item.id);
+ if(item.type!=='box')return [];
+ const b=GFSketch.bounds(item),inside=x=>x.points.every(p=>p[0]>=b[0]-2&&p[0]<=b[2]+2&&p[1]>=b[1]-2&&p[1]<=b[3]+2);
+ return this.data.items.filter(x=>x.id!==item.id&&!['box','house','zone','text'].includes(x.type)&&inside(x));
+};
+GFSketch.groupCenter=function(item){
+ const pts=item.type==='zone'?GFIrrMetrics.polygon(item):(['box','house'].includes(item.type)&&item.points.length===2?GFIrrMetrics.polygon(item):item.points);
+ return pts.reduce((c,p)=>[c[0]+p[0]/pts.length,c[1]+p[1]/pts.length],[0,0]);
+};
+GFSketch.rotationHandle=function(item){
+ const pts=item.type==='zone'?GFIrrMetrics.polygon(item):(['box','house'].includes(item.type)&&item.points.length===2?GFIrrMetrics.polygon(item):item.points);
+ if(pts.length<2)return GFSketch.groupCenter(item);
+ const a=pts[0],b=pts[1],len=GFIrrMetrics.dist(a,b),sign=Math.sign(GFIrrMetrics.signedArea(pts))||1;
+ return [(a[0]+b[0])/2+(b[1]-a[1])/len*36*sign,(a[1]+b[1])/2-(b[0]-a[0])/len*36*sign];
+};
+GFSketch.rotateGroup=function(original,children,degrees){
+ const center=GFSketch.groupCenter(original),rad=degrees*Math.PI/180,c=Math.cos(rad),s=Math.sin(rad),rotate=p=>[center[0]+(p[0]-center[0])*c-(p[1]-center[1])*s,center[1]+(p[0]-center[0])*s+(p[1]-center[1])*c];
+ return [original,...children].map(item=>{const r=structuredClone(item),pts=(['zone','house','box'].includes(r.type)&&r.points.length===2)?GFIrrMetrics.polygon(r):r.points;r.points=pts.map(rotate);if(['zone','box','house','valve','valveTee','valveManifold'].includes(r.type))r.rotation=(((r.rotation||0)+degrees)%360+360)%360;return r;});
+};
+GFSketch.prototype.applyZoneRotation=function(original,children,degrees){
+ const rotated=GFSketch.rotateGroup(original,children,degrees),ids=new Set(rotated.map(r=>r.id)),next={...this.data,items:this.data.items.map(r=>ids.has(r.id)?rotated.find(x=>x.id===r.id):r)};
+ GFSketch.validate(next);for(let i=0;i<this.data.items.length;i++)if(ids.has(this.data.items[i].id))this.data.items[i]=rotated.find(r=>r.id===this.data.items[i].id);
+};
+GFSketch.prototype.beginZoneRotation=function(p,e){
+ const item=this.data.items[this.selected];if(!['zone','box'].includes(item?.type)||GFIrrMetrics.dist(p,GFSketch.rotationHandle(item))>24)return false;
+ const center=GFSketch.groupCenter(item);this.checkpoint();this.active={id:e.pointerId,pointerType:e.pointerType,selection:true,rotate:true,startAngle:Math.atan2(p[1]-center[1],p[0]-center[0]),original:structuredClone(item),children:this.groupChildren(item).map(x=>structuredClone(x))};return true;
+};
+GFSketch.prototype.dragZoneRotation=function(a,p){
+ const center=GFSketch.groupCenter(a.original),delta=(Math.atan2(p[1]-center[1],p[0]-center[0])-a.startAngle)*180/Math.PI;
+ try{this.applyZoneRotation(a.original,a.children,delta);}catch(err){this.message('Завъртането достига края на скицата. Премести шахтата към средата на работното поле.');}
+};
